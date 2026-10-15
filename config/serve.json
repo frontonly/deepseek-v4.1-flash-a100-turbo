@@ -11,7 +11,6 @@
   "--tensor-parallel-size",
   "4",
   "--enable-expert-parallel",
-  "--language-model-only",
   "--max-model-len",
   "1048576",
   "--max-num-seqs",
