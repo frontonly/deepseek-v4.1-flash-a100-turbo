@@ -1,6 +1,22 @@
 # 单机测试方法
 
-所有主指标来自单机 **8×A800-SXM4-80GB**。测速前确认无其他请求与占卡进程，每组结束后排空再执行下一组。
+## 1214 单机 TP8
+
+从仓库根目录安装 `requirements.txt`。以下命令直连已预热的测试后端。目录必须是新目录。先独占八卡并清空请求，再做吞吐测试。
+
+```bash
+API=http://127.0.0.1:18005
+python benchmarks/smoke.py results/tp8-smoke --endpoint "$API" --parallel-tools
+python benchmarks/native_tool_retrieval.py results/tp8-prefix "$API" --dp-ranks 1 \
+  --tokenizer-path /data/models/DeepSeek-V4.1-Flash-1214/tokenizer.json
+python benchmarks/run_sweep.py results/tp8-sweep "$API" --dp-ranks 1
+```
+
+`--parallel-tools` 要求普通响应和 SSE 各自同轮给出两次调用，并在普通响应中按相反顺序回填结果。单档 `replay_sustained.py` 也要传 `--dp-ranks 1`。旧脚本为兼容 TP4×DP2 默认使用两个 rank。回放使用历史 token ID，采样参数沿用旧协议，不能验证新编码器或代替工具测试。
+
+## 旧版基准
+
+以下主指标来自旧版单机 **8×A800-SXM4-80GB**。测速前确认无其他请求与占卡进程，每组结束后排空再执行下一组。
 
 ## 并发曲线
 

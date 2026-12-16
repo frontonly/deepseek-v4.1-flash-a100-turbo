@@ -1,4 +1,21 @@
-# Two-node routing
+# Route requests to the 1214 TP8 backend
+
+Use one worker at rank 0 for each eight-GPU node. Start with a separate gateway on the backend host. The example uses the same 1214 tokenizer as the launcher, the existing API alias, backend port 18005 and proxy port 28180. Change the example paths in a local copy if needed.
+
+```bash
+python3 -m venv .router-venv
+.router-venv/bin/pip install -r router/requirements.txt
+.router-venv/bin/python router/launch.py router/config.tp8.example.json --port 30100 --dry-run
+.router-venv/bin/python router/launch.py router/config.tp8.example.json --port 30100
+```
+
+In another terminal, check `curl -fsS http://127.0.0.1:30100/workers` and `curl -fsS http://127.0.0.1:28180/model_info`. Expect one healthy worker with `tp_size=8` and `dp_size=1`. Check `http://127.0.0.1:18005/metrics` for engine 0. To use the optional metrics router, run `.router-venv/bin/python router/adaptive_router.py router/config.tp8.example.json --port 30101 --output results/tp8-router` and check `/state` on that port.
+
+For another node, add one rank-0 entry with its own name, reachable backend endpoint and unused proxy port. A remote backend needs an explicit private `--bind` on the launcher and restricted network access. Keep old and new gateways separate until each passes its checks.
+
+The TP8 example enables `reasoning_content_alias` for chat responses. The proxy keeps `reasoning` and adds the legacy `reasoning_content` when missing, including SSE deltas. Read one field per message or delta. Send only `reasoning_content` when replaying assistant history through Gateway 0.3.2. The original vLLM endpoint still returns `reasoning`. Tool calls keep their IDs and indices.
+
+## Legacy two-node routing
 
 Start one TP4 × DP2 vLLM server per eight-GPU node, then install the router separately:
 

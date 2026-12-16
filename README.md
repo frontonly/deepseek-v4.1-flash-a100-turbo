@@ -1,12 +1,30 @@
 # DeepSeek-V4.1-Flash · Ampere Turbo for A100/A800
 
-面向长上下文 coding agent 的 **DeepSeek V4.1 Flash A100/A800 SM80** 部署方案。实测硬件为**单机 8×A800-SXM4-80GB**，基于 [vLLM backport](https://github.com/wtdcode/vllm-backport/tree/master-v013)。
+## 推荐部署 1214
 
-本文的端到端数据来自 A800；A100 使用同一 SM80 路径，但尚未在 A100 上独立复测。
+单机 8×A800 80GB 首选 [vLLM Backport v0.14.4-sm80](https://github.com/wtdcode/vllm-backport/blob/d23f1e12bd5661a987815c80b5cb5f99845e19f4/README.md#L202-L220) 发布镜像。使用原生 SM80 内核、TP8、NVFP4 压缩 KV 和 DSpark5。保留原始权重和 API 别名 `deepseek-ai/DeepSeek-V4.1-Flash`。新入口只需 Python 3.10+ 标准库和支持 GPU 的 Docker，无需构建旧镜像。
 
-Also searchable as **DeepSeek-V4.1-Flash**, **DeepSeek V4.1 Flash**, **DeepSeek V4.1 Flash A100/A800 deployment**, and **DeepSeek V4.1 SM80 vLLM deployment**.
+在仓库根目录执行。下载路径可改。第一条命令只预览示例，不需要权重或 Docker。
 
-This is a reproducible **DeepSeek V4.1 Flash inference server for NVIDIA A100 and A800 (Ampere SM80)**. It documents vLLM backport deployment, FP4 Marlin experts, DSpark speculative decoding, CUDA Graphs, sparse MLA, prefix caching, and coding-agent benchmarks on eight 80 GB GPUs.
+```bash
+python3 launch_1214.py --dry-run
+modelscope download --model deepseek-ai/DeepSeek-V4.1-Flash-1214 --revision master --local_dir /data/models/DeepSeek-V4.1-Flash-1214
+MODEL=/data/models/DeepSeek-V4.1-Flash-1214
+python3 launch_1214.py "$MODEL" --verify
+python3 launch_1214.py "$MODEL" --dry-run
+```
+
+按[部署与回滚指南](docs/deploy-1214.zh-CN.md)检查主机。**单机只有八张卡时，先排空并停掉旧推理容器。** 确认八卡已释放后启动，默认仅监听宿主机 `127.0.0.1:18005`。
+
+```bash
+python3 launch_1214.py "$MODEL"
+```
+
+1214 方案尚未完成 GPU 验收。该镜像对文本里字面特殊 token 的处理与 1214 参考编码有差异。[网关接入](router/README.md)和[压测](benchmarks/README.md)均使用单个 rank 0。
+
+## 旧版实测范围
+
+以下速度和评测数据来自旧版单机 8×A800-SXM4-80GB 或各评测注明的配置。A100 尚未独立复测。请勿把这些结果当作 1214 的实测值。
 
 [测试方法](benchmarks/README.md) · [优化补丁](patches/manifest.json) · [评测详情](docs/agent-evaluation.md)
 
@@ -65,17 +83,16 @@ SWE-bench 的 87/100 是此前修复后完成的 100 题固定子集结果；独
 
 SWE500 实际处理过 345,995-token 输入，累计 29,964 模型轮、41,043 工具调用。[逐任务记录与评测协议](docs/agent-evaluation.md)
 
-## 部署
+## 回退到 v0.13.0 自定义镜像
 
 **TP4×DP2 · EP8 · DSpark5 · CUDA Graph · FP4 Marlin · FP8 MLA KV · GPU 前缀缓存**
 
-显存预算 **0.90**，上下文 **1M（1,048,576）**，chunk **8,192**。
+显存预算 **0.90**，上下文 **1M（1,048,576）**，chunk **8,192**。先排空并停止新实例。优先重启保留的旧容器。仅在旧容器已删除时重新创建，缺少旧镜像时才需要构建。
 
 ```bash
-git clone https://github.com/Tokha233/deepseek-v4.1-flash-a100-turbo.git
-cd deepseek-v4.1-flash-a100-turbo
 pip install -r requirements.txt
-docker build -t deepseek-v41-sm80:local .
+docker image inspect deepseek-v41-sm80:local >/dev/null || docker build -t deepseek-v41-sm80:local .
+python launch.py /path/to/existing/DeepSeek-V4.1-Flash --port 8083 --dry-run
 python launch.py /path/to/existing/DeepSeek-V4.1-Flash --port 8083
 ```
 
