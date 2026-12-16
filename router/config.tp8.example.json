@@ -1,0 +1,16 @@
+{
+  "model": "deepseek-ai/DeepSeek-V4.1-Flash",
+  "tokenizer": "/data/models/DeepSeek-V4.1-Flash-1214",
+  "tp_size": 8,
+  "reasoning_content_alias": true,
+  "audit": "results/rank-proxy-tp8-requests.jsonl",
+  "workers": [
+    {
+      "name": "node-a-tp8",
+      "endpoint": "http://127.0.0.1:18005",
+      "rank": 0,
+      "port": 28180
+    }
+  ],
+  "affinity_slots": 64
+}

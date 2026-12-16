@@ -12,8 +12,40 @@ import typer
 MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
 
 
+def assistant_history(message: dict) -> dict:
+    # Gateway 0.3.2 accepts reasoning_content in history. Some responses have both aliases.
+    result = {k: message[k] for k in ("role", "content", "tool_calls") if message.get(k) is not None}
+    reasoning = message.get("reasoning_content") or message.get("reasoning")
+    if reasoning is not None:
+        result["reasoning_content"] = reasoning
+    return result
+
+
+def parallel_message(lines: list[str]) -> dict:
+    calls = {}
+    content, reasoning = [], []
+    finish = None
+    for line in lines:
+        if not line.startswith("data: ") or line == "data: [DONE]":
+            continue
+        for choice in json.loads(line[6:]).get("choices", []):
+            finish = choice.get("finish_reason") or finish
+            delta = choice.get("delta") or {}
+            content.append(delta.get("content") or "")
+            reasoning.append(delta.get("reasoning_content") or delta.get("reasoning") or "")
+            for part in delta.get("tool_calls") or []:
+                call = calls.setdefault(part["index"], {"type": "function", "function": {"name": "", "arguments": ""}})
+                if part.get("id"):
+                    call["id"] = part["id"]
+                for key in ("name", "arguments"):
+                    call["function"][key] += (part.get("function") or {}).get(key) or ""
+    assert "data: [DONE]" in lines and finish == "tool_calls" and set(calls) == {0, 1}
+    return {"role": "assistant", "content": "".join(content), "reasoning_content": "".join(reasoning),
+            "tool_calls": [calls[0], calls[1]]}
+
+
 def main(output: Path, endpoint: str = "http://127.0.0.1:8083", concurrency: int = 4,
-         occupier: str = "unknown") -> None:
+         occupier: str = "unknown", parallel_tools: bool = False) -> None:
     output.mkdir(parents=True, exist_ok=False)
     with httpx.Client(base_url=endpoint, timeout=600, trust_env=False) as client:
         def chat(name: str, messages: list[dict], **kwargs) -> dict:
@@ -47,13 +79,29 @@ def main(output: Path, endpoint: str = "http://127.0.0.1:8083", concurrency: int
         }}]
         history = [{"role": "system", "content": "Use lookup to obtain both values before computing the sum. Do not guess."},
                    {"role": "user", "content": "Get alpha and beta, then report their sum as an integer."}]
+        if parallel_tools:
+            history[1]["content"] += " Call lookup twice in parallel, in one response."
+            payload = {"model": MODEL, "messages": history, "tools": tools, "parallel_tool_calls": True,
+                       "temperature": 0, "max_tokens": 1024, "stream": True,
+                       "chat_template_kwargs": {"thinking": True, "reasoning_effort": 75}}
+            with client.stream("POST", "/v1/chat/completions", json=payload) as response:
+                response.raise_for_status()
+                lines = list(response.iter_lines())
+            (output / "parallel.sse").write_text("\n".join(lines))
+            streamed = parallel_message(lines)
+            assert len({call["id"] for call in streamed["tool_calls"]}) == 2
+            assert all(call["function"]["name"] == "lookup" for call in streamed["tool_calls"])
+            assert {json.loads(call["function"]["arguments"])["key"] for call in streamed["tool_calls"]} == {"alpha", "beta"}
         seen = set()
         for turn in range(4):
             result = chat(f"tools-{turn}", history, tools=tools, parallel_tool_calls=True)
             message = result["choices"][0]["message"]
             calls = message.get("tool_calls") or []
-            history.append({k: v for k, v in message.items()
-                            if k in ("role", "content", "reasoning_content", "reasoning", "tool_calls") and v is not None})
+            history.append(assistant_history(message))
+            if parallel_tools and turn == 0:
+                assert len(calls) == 2 and len({call["id"] for call in calls}) == 2
+                assert {json.loads(call["function"]["arguments"])["key"] for call in calls} == {"alpha", "beta"}
+                calls = list(reversed(calls))
             if not calls:
                 assert seen == {"alpha", "beta"} and re.search(r"\b46\b", message.get("content") or ""), result
                 break
@@ -94,6 +142,7 @@ def main(output: Path, endpoint: str = "http://127.0.0.1:8083", concurrency: int
         (output / "stream.sse").write_text("\n".join(chunks))
         assert re.search(r"\b323\b", "".join(content)) and usage and "data: [DONE]" in chunks
         summary = {"efforts": [1, 50, 75, 100], "tools": "passed", "stream": "passed",
+                   "parallel_tools_checked": parallel_tools,
                    "concurrent_requests": len(concurrent), "concurrency": concurrency,
                    "seconds": elapsed, "output_tokens": sum(r["usage"]["completion_tokens"] for r in concurrent),
                    "occupier": occupier, "note": "Correctness smoke; use benchmark.py for throughput."}

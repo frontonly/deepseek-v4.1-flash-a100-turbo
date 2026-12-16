@@ -9,12 +9,12 @@ from urllib.parse import urlsplit
 
 import typer
 
+from backend_config import load_config
+
 
 def main(config: Path, host: str = '127.0.0.1', port: int = 30000, dry_run: bool = False) -> None:
-    data=json.loads(config.read_text())
+    data=load_config(config)
     workers=data['workers']
-    assert workers and len({w['port'] for w in workers})==len(workers)
-    assert all(w['rank'] in [0,1] for w in workers)
     assert (Path(data['tokenizer'])/'tokenizer.json').exists(), 'Use the existing local tokenizer directory'
     commands=[
         [sys.executable,str(Path(__file__).with_name('rank_proxy.py')),str(config.resolve())],

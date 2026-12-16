@@ -10,6 +10,7 @@ from pathlib import Path
 import typer
 from aiohttp import ClientSession, ClientTimeout, TCPConnector, web
 
+from backend_config import load_config
 from routing_identity import conversation_key
 
 ROOT = Path(__file__).resolve().parent
@@ -212,7 +213,7 @@ class Router:
 
 async def serve(config: Path, host: str, port: int, output: Path) -> None:
     output.mkdir(parents=True, exist_ok=True)
-    settings = json.loads(config.read_text())
+    settings = load_config(config)
     workers = [Worker(**value) for value in settings['workers']]
     async with ClientSession(timeout=ClientTimeout(total=14400, connect=15, sock_read=3600),
                              connector=TCPConnector(limit=1024, keepalive_timeout=2),

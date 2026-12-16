@@ -1,0 +1,34 @@
+{
+  "image": "lazymio/vllm-backport@sha256:2d190ca12fdf75509184f700a76e433b826d9e67fcc356f9b2c39d29b967d6b1",
+  "environment": {
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_DATASETS_OFFLINE": "1",
+    "VLLM_NO_USAGE_STATS": "1",
+    "DO_NOT_TRACK": "1",
+    "VLLM_USE_RUST_FRONTEND": "0",
+    "VLLM_ENGINE_READY_TIMEOUT_S": "3600",
+    "TRITON_CACHE_DIR": "/workspace/compiled-cache/triton",
+    "TILELANG_CACHE_DIR": "/workspace/compiled-cache/tilelang",
+    "TORCHINDUCTOR_CACHE_DIR": "/workspace/compiled-cache/torchinductor"
+  },
+  "args": [
+    "/models/DeepSeek-V4.1-Flash-1214",
+    "--served-model-name", "deepseek-ai/DeepSeek-V4.1-Flash",
+    "--host", "0.0.0.0",
+    "--port", "8083",
+    "--tensor-parallel-size", "8",
+    "--max-num-batched-tokens", "16384",
+    "--gpu-memory-utilization", "0.90",
+    "--engram-config", "{\"cpu_offload\":true}",
+    "--enable-prefix-caching",
+    "--enable-prompt-tokens-details",
+    "--compilation-config", "{\"cudagraph_mode\":\"FULL_AND_PIECEWISE\",\"cudagraph_capture_sizes\":[6,12,24,48,96,192,384],\"max_cudagraph_capture_size\":384}",
+    "--speculative-config", "{\"method\":\"dspark\",\"num_speculative_tokens\":5,\"use_local_argmax_reduction\":true}",
+    "--tokenizer-mode", "deepseek_v41",
+    "--enable-auto-tool-choice",
+    "--tool-call-parser", "deepseek_v41",
+    "--reasoning-parser", "deepseek_v41",
+    "--shutdown-timeout", "600"
+  ]
+}
